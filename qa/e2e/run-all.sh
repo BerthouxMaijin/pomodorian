@@ -9,7 +9,7 @@
 cd "$(dirname "$0")" || exit 1
 mkdir -p shots
 total_pass=0; total_fail=0
-for f in audit undo tasks theme service-worker alarm i18n focus-and-goal backup mini-timer integration extend-and-quiet-breaks; do
+for f in audit undo tasks theme service-worker alarm i18n focus-and-goal backup mini-timer integration extend-and-quiet-breaks lofi-playlist; do
   out=$(node "$f.js" 2>&1); code=$?
   pass=$(echo "$out" | grep -c '^ *PASS')
   fail=$(echo "$out" | grep -c 'FAIL')

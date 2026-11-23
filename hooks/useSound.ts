@@ -65,7 +65,6 @@ export function useSound() {
   const crossfadeRefs = useRef<Record<string, HTMLAudioElement>>({});
   const pendingRefs = useRef<Record<string, HTMLAudioElement>>({});
   const fadeIntervals = useRef<Record<string, ReturnType<typeof setInterval>>>({});
-  const handoffKeys = useRef<Record<string, true>>({});
 
   // Quiet breaks (setting pauseAmbientsOnBreak), driven by setAmbientsQuiet.
   // The stored mix is never touched: the mixer keeps showing the sounds as
@@ -87,10 +86,12 @@ export function useSound() {
   // An ambient loops one seamless file, so briefly overlapping two copies of it
   // is what hides the loop seam.
   const CROSSFADE_DURATION = 0.5; // seconds
-  // Music is the opposite case: two unrelated tracks laid over each other just
-  // sound muddy. The lofi lane fades the outgoing track down to silence, stops
-  // it, then fades the next one up. No overlap.
-  const MUSIC_FADE_DURATION = 2.5; // seconds, on the way out and on the way in
+  // Music is the opposite case: the lofi tracks are finished songs, each with
+  // its own fade-out baked into the last ~5 s of the file. The lane plays them
+  // back to back like an album: a track runs to its end, the next starts on
+  // "ended". No volume ramps on top (they cut the tail of the song short), and
+  // no timers (setInterval is throttled to once a second, or once a minute, in
+  // the background tab a focus timer usually lives in).
   // Buffer the upcoming track this many seconds before the swap. Looping one
   // file was always cache-warm; chaining a playlist means the next file is a
   // cold multi-megabyte fetch, and starting it at crossfade time would stall.
@@ -162,44 +163,37 @@ export function useSound() {
     fadeIntervals.current[key] = timer;
   };
 
-  // Fade the current track out, stop it, then fade the next one in.
-  const startMusicHandoff = (
+  // A music track reached its end: start the next one at the mix volume.
+  const playNextTrack = (
     key: string,
-    audio: HTMLAudioElement,
-    nextSrc: () => string,
-    skipFadeOut = false
+    finished: HTMLAudioElement,
+    nextSrc: () => string
   ) => {
-    if (handoffKeys.current[key]) return;
-    if (quietKeys.current[key] || returningKeys.current[key]) return;
-    handoffKeys.current[key] = true;
-    const targetVolume = getVol(audio);
+    // The lane was switched off or replaced meanwhile: nothing to chain.
+    if (audioRefs.current[key] !== finished) return;
+    const next =
+      pendingRefs.current[key] ?? createBufferedAudio(nextSrc(), false);
+    delete pendingRefs.current[key];
+    next.loop = false;
+    audioRefs.current[key] = next;
+    setupTrackLoop(key, next, nextSrc);
 
-    const beginNext = () => {
-      const next =
-        pendingRefs.current[key] ?? createBufferedAudio(nextSrc(), false);
-      delete pendingRefs.current[key];
-      next.loop = false;
+    // The track ran out while a quiet break was fading the lane down: line the
+    // next one up silent and paused, liftQuiet starts it with the next pomodoro.
+    if (quietKeys.current[key]) {
       setVol(next, 0);
-      audioRefs.current[key] = next;
-      delete handoffKeys.current[key];
-      next.play().catch(() => {});
-      fadeVolume(key, next, 0, targetVolume, MUSIC_FADE_DURATION);
-      setupTrackLoop(key, next, nextSrc);
-    };
-
-    if (skipFadeOut) {
-      audio.pause();
-      audio.currentTime = 0;
-      beginNext();
       return;
     }
-
-    fadeVolume(key, audio, targetVolume, 0, MUSIC_FADE_DURATION, () => {
-      audio.pause();
-      audio.currentTime = 0;
-      setVol(audio, targetVolume);
-      beginNext();
-    });
+    // It ran out while fading back in from a quiet break: that fade was on the
+    // finished element, so drop it and start the next track at full level.
+    if (returningKeys.current[key]) {
+      const fade = fadeIntervals.current[key];
+      if (fade) clearInterval(fade);
+      delete fadeIntervals.current[key];
+      delete returningKeys.current[key];
+    }
+    setVol(next, ambientsRef.current[key]?.volume ?? getVol(finished));
+    next.play().catch(() => {});
   };
 
   const setupTrackLoop = (
@@ -218,18 +212,13 @@ export function useSound() {
       if (
         timeLeft <= PRELOAD_LEAD &&
         !pendingRefs.current[key] &&
-        !crossfadeRefs.current[key] &&
-        !handoffKeys.current[key]
+        !crossfadeRefs.current[key]
       ) {
         pendingRefs.current[key] = createBufferedAudio(nextSrc(), !music);
       }
 
-      if (music) {
-        if (timeLeft <= MUSIC_FADE_DURATION) {
-          startMusicHandoff(key, audio, nextSrc);
-        }
-        return;
-      }
+      // Music advances on "ended", below.
+      if (music) return;
 
       if (timeLeft <= CROSSFADE_DURATION && !crossfadeRefs.current[key]) {
         // Use the buffered copy when there is one, otherwise fall back to a
@@ -268,12 +257,11 @@ export function useSound() {
     audio.addEventListener("timeupdate", onTimeUpdate);
 
     if (music) {
-      // Music tracks do not loop, so a track that runs to its end is the
-      // backstop for a background tab that throttled timeupdate past the fade
-      // window. Nothing to fade out at that point, so hand over straight away.
-      audio.addEventListener("ended", () =>
-        startMusicHandoff(key, audio, nextSrc, true)
-      );
+      // Music tracks do not loop: "ended" is what moves the playlist forward.
+      // It is a media event, so it fires on time even in a background tab.
+      audio.addEventListener("ended", () => playNextTrack(key, audio, nextSrc), {
+        once: true,
+      });
     }
   };
 
@@ -294,7 +282,6 @@ export function useSound() {
       pending.pause();
       delete pendingRefs.current[key];
     }
-    delete handoffKeys.current[key];
     delete returningKeys.current[key];
   };
 
