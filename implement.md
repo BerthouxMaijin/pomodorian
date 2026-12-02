@@ -1,6 +1,6 @@
 # Pomodorian : journal d'implémentation
 
-Dernière mise à jour : 2026-11-19.
+Dernière mise à jour : 2026-11-23.
 
 Ce fichier dit ce qui a été construit, où ça vit dans le code, comment c'est vérifié et ce qui reste à faire. Les règles à respecter en codant sont dans `CLAUDE.md` et `.claude/rules/`. Les décisions et les pièges sont dans `memory.md`.
 
@@ -119,6 +119,15 @@ Rien de ce qui suit n'a pu être testé : seul Chromium était disponible.
 - [ ] **Téléphone en mode avion** après une visite : l'app s'ouvre, le timer tourne, l'alarme sonne.
 - [ ] **À l'oreille** : le volume de l'alarme convient.
 - [ ] **Japonais et chinois** : relecture par quelqu'un qui lit ces langues.
+
+## Prochaines étapes
+
+- [ ] **Alarme qui « sonne indéfiniment »** (retour anonyme du 2026-11-23, Firefox 160 sous Windows, fenêtre de 637x598, vécu deux fois). Pas un bug : ce sont les 5 sonneries espacées de 8 s (environ 36 s), pensées pour quelqu'un qui n'est pas devant l'écran. Mais cette personne travaille dans une autre fenêtre avec le timer visible dans un coin. Elle entend la première sonnerie, l'app ne voit aucun geste sur sa page et insiste. Rien ne montre comment arrêter l'alarme : il suffit de bouger la souris sur la page, et aucun réglage ne permet de la couper. Retenu :
+  1. **Bouton « Couper l'alarme » visible tant qu'elle répète**, à côté du timer (au même endroit que `+5 min`), et touche Échap. Il faut exposer un état `isRinging` depuis `hooks/useSound.ts` (aujourd'hui tout est dans des refs). Libellé dans les 8 langues via `useAppCopy`, vérifié à 320 px. Un geste sur la page arrête toujours les répétitions.
+  2. **Nombre de sonneries selon la situation** dans `playAlarm` : onglet caché, 5 sonneries (comme aujourd'hui) ; fenêtre visible mais focus dans une autre fenêtre (`document.hasFocus()` faux), 2 sonneries ; geste sur la page depuis moins de 5 s, 1 sonnerie (comme aujourd'hui).
+  3. Pas retenu pour l'instant : réglage « Répéter l'alarme » (à reconsidérer après un deuxième retour ; il faudrait l'ajouter à `settingsSchema` dans `lib/backup.ts`).
+  - Test de non-régression dans `qa/e2e/` : nombre de sonneries dans chaque cas, et arrêt par le bouton et par Échap. Mettre à jour la règle « Alarme » de `.claude/rules/domain.md`.
+  - Le rapporteur est anonyme : on ne peut pas lui répondre.
 
 ## Défauts connus
 
