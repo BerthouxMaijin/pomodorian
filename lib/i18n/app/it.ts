@@ -71,6 +71,10 @@ export const it: AppCopy = {
     extendLabel: "Continua a concentrarti per altri 5 minuti",
     quietBreaks: "Silenzia i suoni ambientali in pausa",
   },
+  alarm: {
+    stop: "Ferma la sveglia",
+    stopLabel: "Ferma la sveglia (Esc)",
+  },
 
   tasks: {
     previousDay: "Giorno precedente",

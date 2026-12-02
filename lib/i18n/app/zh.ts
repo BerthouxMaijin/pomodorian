@@ -71,6 +71,10 @@ export const zh: AppCopy = {
     extendLabel: "再专注 5 分钟",
     quietBreaks: "休息时暂停环境音",
   },
+  alarm: {
+    stop: "停止提示音",
+    stopLabel: "停止提示音（Esc）",
+  },
 
   tasks: {
     previousDay: "前一天",

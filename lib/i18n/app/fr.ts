@@ -71,6 +71,10 @@ export const fr: AppCopy = {
     extendLabel: "Continuer 5 minutes de plus",
     quietBreaks: "Couper l'ambiance pendant les pauses",
   },
+  alarm: {
+    stop: "Couper l'alarme",
+    stopLabel: "Couper l'alarme (Échap)",
+  },
 
   tasks: {
     previousDay: "Jour précédent",

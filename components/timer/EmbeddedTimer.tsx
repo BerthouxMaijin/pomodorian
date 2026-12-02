@@ -200,6 +200,18 @@ export function EmbeddedTimer({
         {finished ? t.timeUp : ""}
       </p>
 
+      {sound.alarmRinging && (
+        <button
+          type="button"
+          data-testid="alarm-stop"
+          onClick={sound.stopAlarm}
+          title={`${t.stopAlarm} (Esc)`}
+          className="-mt-2 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-accent/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          {t.stopAlarm}
+        </button>
+      )}
+
       <div className="flex items-center gap-3">
         {timer.status === "running" ? (
           <button

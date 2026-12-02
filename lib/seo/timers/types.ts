@@ -55,6 +55,8 @@ export interface TimerUiCopy {
   soundLabels: Record<string, string>;
   done: string;
   timeUp: string;
+  /** Button shown while the alarm repeats. */
+  stopAlarm: string;
   openAppFocus: (minutes: number) => string;
   openApp: string;
   appPitch: string;

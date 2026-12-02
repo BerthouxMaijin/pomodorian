@@ -86,6 +86,14 @@ export type AppCopy = {
     quietBreaks: string;
   };
 
+  /** Shown while a repeating alarm sounds, on the page and in the mini timer. */
+  alarm: {
+    /** Short button label: "Stop alarm". */
+    stop: string;
+    /** aria-label and title of that button, with its key (Escape). */
+    stopLabel: string;
+  };
+
   tasks: {
     previousDay: string;
     nextDay: string;

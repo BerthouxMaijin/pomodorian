@@ -14,6 +14,7 @@ export const TIMER_UI: Record<TimerLang, TimerUiCopy> = {
     soundLabels: { rain: "Rain", forest: "Forest", fireplace: "Fireplace", cafe: "Café", lofi: "Lo-fi" },
     done: "Done",
     timeUp: "Time's up",
+    stopAlarm: "Stop alarm",
     openAppFocus: (m) => `Run full Pomodoro cycles at ${m} minutes`,
     openApp: "Open the full Pomodoro timer",
     appPitch:
@@ -41,6 +42,7 @@ export const TIMER_UI: Record<TimerLang, TimerUiCopy> = {
     soundLabels: { rain: "Pluie", forest: "Forêt", fireplace: "Cheminée", cafe: "Café", lofi: "Lo-fi" },
     done: "Terminé",
     timeUp: "Temps écoulé",
+    stopAlarm: "Couper l'alarme",
     openAppFocus: (m) => `Enchaîner des cycles Pomodoro de ${m} minutes`,
     openApp: "Ouvrir le minuteur Pomodoro complet",
     appPitch:
@@ -68,6 +70,7 @@ export const TIMER_UI: Record<TimerLang, TimerUiCopy> = {
     soundLabels: { rain: "Lluvia", forest: "Bosque", fireplace: "Chimenea", cafe: "Cafetería", lofi: "Lo-fi" },
     done: "Listo",
     timeUp: "Se acabó el tiempo",
+    stopAlarm: "Parar la alarma",
     openAppFocus: (m) => `Haz ciclos Pomodoro completos de ${m} minutos`,
     openApp: "Abrir el temporizador Pomodoro completo",
     appPitch:
@@ -95,6 +98,7 @@ export const TIMER_UI: Record<TimerLang, TimerUiCopy> = {
     soundLabels: { rain: "Regen", forest: "Wald", fireplace: "Kaminfeuer", cafe: "Café", lofi: "Lo-fi" },
     done: "Fertig",
     timeUp: "Die Zeit ist um",
+    stopAlarm: "Alarm aus",
     openAppFocus: (m) => `Volle Pomodoro-Zyklen mit ${m} Minuten`,
     openApp: "Den vollständigen Pomodoro-Timer öffnen",
     appPitch:

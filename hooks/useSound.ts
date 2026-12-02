@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useCallback, useEffect } from "react";
+import { useRef, useCallback, useEffect, useState } from "react";
 import {
   ALARM_SOUNDS,
   AMBIENT_SOUNDS,
@@ -25,8 +25,12 @@ interface AlarmRun {
 }
 
 // A single ring lasts 2.5 to 4 s and was easy to miss, so an unattended alarm
-// repeats: 5 rings in total, 8 s apart (start to start), about 36 s of alarm.
-const ALARM_RINGS = 5;
+// repeats, 8 s apart (start to start). How many times depends on whether the
+// timer can be seen: 3 rings (about 20 s) when the tab is hidden, 2 when the
+// window is on screen but the person works in another one. Five rings (36 s)
+// felt endless to someone who had heard the first one (report of 2026-11-23).
+const ALARM_RINGS_AWAY = 3;
+const ALARM_RINGS_GLANCE = 2;
 const ALARM_REPEAT_INTERVAL_MS = 8000;
 // Input this recent, on a visible tab, means the person is at the page.
 const PRESENCE_WINDOW_MS = 5000;
@@ -54,6 +58,9 @@ const INPUT_EVENTS = [
 const ALARM_SOURCES: Record<string, { src: string } | undefined> = ALARM_SOUNDS;
 
 export function useSound() {
+  // True while a repeating alarm sounds (until its last ring has played out):
+  // the page shows a "Stop alarm" button. A single ring never shows it.
+  const [alarmRinging, setAlarmRinging] = useState(false);
   const audioRefs = useRef<Record<string, HTMLAudioElement>>({});
   // Persisted: someone who built a mix should find it again on their next
   // visit instead of rebuilding it every time.
@@ -407,6 +414,7 @@ export function useSound() {
     }
     if (alarmRun.current === run) {
       alarmRun.current = null;
+      setAlarmRinging(false);
       // A quiet break waiting for the alarm: fade out from the ducked level,
       // and lift the duck only once everything is silent (no swell between).
       if (quietPending.current) beginQuietFade();
@@ -526,6 +534,7 @@ export function useSound() {
       onEnded: null,
     };
     alarmRun.current = run;
+    setAlarmRinging(maxRings > 1);
     duckAmbients(DUCK_LEVEL);
     ring(run);
   };
@@ -563,19 +572,28 @@ export function useSound() {
     }
   }, [stopAlarm]);
 
-  // Timer completion. Rings up to ALARM_RINGS times, ALARM_REPEAT_INTERVAL_MS
-  // apart, until the person reacts (any pointer or key input, or a new timer
-  // started by hand). Someone visibly at the page gets a single ring, and so
-  // does a page nobody has touched yet (a timer that ended while it was closed).
+  // Timer completion. Rings ALARM_REPEAT_INTERVAL_MS apart until the person
+  // reacts (any pointer or key input on the page, the Stop button, Escape, or
+  // a new timer started by hand):
+  // - someone visibly at the page: a single ring, and so does a page nobody
+  //   has touched yet (a timer that ended while it was closed);
+  // - the window is on screen but another window has the focus (the timer
+  //   sits in a corner while the person works elsewhere): ALARM_RINGS_GLANCE;
+  // - otherwise (hidden tab, or a focused page left alone): ALARM_RINGS_AWAY.
   const playAlarm = useCallback((soundKey: string, volume: number) => {
     const sinceInput = Date.now() - lastInputAt.current;
+    const visible = document.visibilityState === "visible";
     const present =
-      document.visibilityState === "visible" &&
-      lastInputAt.current > 0 &&
-      sinceInput < PRESENCE_WINDOW_MS;
+      visible && lastInputAt.current > 0 && sinceInput < PRESENCE_WINDOW_MS;
     const touched =
       lastInputAt.current > 0 || Object.keys(primedAlarms.current).length > 0;
-    startAlarm(soundKey, volume, present || !touched ? 1 : ALARM_RINGS);
+    const rings =
+      present || !touched
+        ? 1
+        : visible && !document.hasFocus()
+          ? ALARM_RINGS_GLANCE
+          : ALARM_RINGS_AWAY;
+    startAlarm(soundKey, volume, rings);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- startAlarm only touches refs
   }, []);
 
@@ -590,10 +608,16 @@ export function useSound() {
   // Track input (presence, and "the alarm was noticed"), and make sure nothing
   // keeps ringing or stays ducked once the component unmounts.
   useEffect(() => {
-    const onInput = () => {
+    const onInput = (e: Event) => {
       lastInputAt.current = Date.now();
       const run = alarmRun.current;
-      if (run && run.rings < run.maxRings) wrapUp(run);
+      if (!run) return;
+      // Escape silences the ring in progress too, like the Stop button.
+      if (e.type === "keydown" && (e as KeyboardEvent).key === "Escape") {
+        finishRun(run, true);
+      } else if (run.rings < run.maxRings) {
+        wrapUp(run);
+      }
     };
     for (const type of INPUT_EVENTS) {
       window.addEventListener(type, onInput, { capture: true, passive: true });
@@ -612,7 +636,7 @@ export function useSound() {
       duckLevel.current = 1;
       applyDuck();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- wrapUp and applyDuck only touch refs
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- wrapUp, finishRun and applyDuck only touch refs
   }, [stopAlarm]);
 
   // The start sound is always played from a gesture (START, resume, start
@@ -697,6 +721,7 @@ export function useSound() {
   return {
     setAmbientsQuiet,
     playAlarm,
+    alarmRinging,
     previewAlarm,
     primeAlarm,
     playClick,

@@ -71,6 +71,10 @@ export const ja: AppCopy = {
     extendLabel: "あと5分集中する",
     quietBreaks: "休憩中は環境音を止める",
   },
+  alarm: {
+    stop: "アラームを止める",
+    stopLabel: "アラームを止める（Esc）",
+  },
 
   tasks: {
     previousDay: "前の日",

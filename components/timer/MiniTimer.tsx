@@ -19,6 +19,9 @@ interface MiniTimerProps {
   onStart: () => void;
   onPause: () => void;
   onResume: () => void;
+  /** A repeating alarm sounds: the window offers to stop it (and Escape). */
+  alarmRinging: boolean;
+  onStopAlarm: () => void;
 }
 
 /**
@@ -45,6 +48,8 @@ function MiniTimerWindow({
   onStart,
   onPause,
   onResume,
+  alarmRinging,
+  onStopAlarm,
 }: MiniTimerProps & { pipWindow: Window }) {
   const copy = useAppCopy();
   const locale = useUiLocale();
@@ -53,19 +58,25 @@ function MiniTimerWindow({
 
   const toggle = status === "idle" ? onStart : status === "running" ? onPause : onResume;
   const toggleRef = useRef(toggle);
+  const stopAlarmRef = useRef(onStopAlarm);
   useEffect(() => {
     toggleRef.current = toggle;
-  }, [toggle]);
+    stopAlarmRef.current = onStopAlarm;
+  }, [toggle, onStopAlarm]);
 
   useEffect(() => {
     labelMiniTimer(pipWindow, copy.miniTimer.windowTitle, HTML_LANG[locale]);
   }, [pipWindow, copy, locale]);
 
   // Keys typed in the mini window stay in it: the page never sees them. Space
-  // toggles the timer like on the page. Its keyup is swallowed too, or a
-  // focused button would be clicked a second time.
+  // toggles the timer like on the page, Escape stops a ringing alarm. Space's
+  // keyup is swallowed too, or a focused button would be clicked a second time.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        stopAlarmRef.current();
+        return;
+      }
       if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey) return;
       e.preventDefault();
       if (!e.repeat) toggleRef.current();
@@ -138,6 +149,18 @@ function MiniTimerWindow({
         >
           {label}
         </button>
+        {alarmRinging && (
+          <button
+            type="button"
+            data-testid="mini-timer-alarm-stop"
+            onClick={onStopAlarm}
+            aria-label={copy.alarm.stopLabel}
+            title={copy.alarm.stopLabel}
+            className="rounded-full border border-accent/40 bg-accent/10 px-4 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-accent/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {copy.alarm.stop}
+          </button>
+        )}
       </div>
     </div>,
     pipWindow.document.body

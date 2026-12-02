@@ -12,6 +12,9 @@ const INSTRUMENT = () => {
   window.__hidden = false;
   Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get() { return window.__hidden ? 'hidden' : 'visible'; } });
   Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get() { return !!window.__hidden; } });
+  // Window on screen but another window has the focus (the timer in a corner).
+  window.__unfocused = false;
+  Document.prototype.hasFocus = function () { return !window.__unfocused; };
   const log = (window.__log = []);
   const els = (window.__els = []);
   const t0 = performance.timeOrigin;
@@ -84,7 +87,7 @@ async function waitForRing(page, n = 1, timeout = 20000) {
 
 // ---------- Scenarios ----------
 
-// Hidden tab, nobody there: 5 rings, 8 s apart, ducked rain, primed elements reused.
+// Hidden tab, nobody there: 3 rings, 8 s apart, ducked rain, primed elements reused.
 async function sHiddenRepeat(browser) {
   const { ctx, page, errors } = await newPage(browser, { ...settings(), pomodorian_ambients: { rain: { active: true, volume: 0.6 } } });
   await page.goto(BASE + '/', { waitUntil: 'networkidle' });
@@ -123,13 +126,17 @@ async function sHiddenRepeat(browser) {
   const reached = ramp.find(([, v]) => v !== undefined && v < 0.125);
   check('duck is a smooth ramp of about 300 ms', reached && reached[0] >= 200 && reached[0] <= 500 && ramp.some(([, v]) => v > 0.2 && v < 0.55), `ramp=${ramp.map(([t, v]) => `${t}:${v && v.toFixed(2)}`).join(' ')}`);
 
-  // Wait out the whole sequence: 5 rings at 0, 8, 16, 24, 32 s, last one ends ~35.5 s.
-  await sleep(41000);
+  // The Stop button shows while it repeats (checked through the DOM: no input).
+  const stopShown = await page.locator('[data-testid="alarm-stop"]').isVisible();
+  check('a repeating alarm shows the Stop button', stopShown);
+  // Wait out the whole sequence: 3 rings at 0, 8, 16 s, last one ends ~19.5 s.
+  await sleep(25000);
   log = await getLog(page);
   const plays = alarmPlays(log);
   const gaps = plays.slice(1).map((p, i) => p.t - plays[i].t);
-  check('hidden + no input: exactly 5 rings', plays.length === 5, `rings=${plays.length}`);
-  check('rings are ~8 s apart', gaps.length === 4 && gaps.every((g) => g > 7700 && g < 8600), gaps.join(','));
+  check('hidden + no input: exactly 3 rings (was 5)', plays.length === 3, `rings=${plays.length}`);
+  check('rings are ~8 s apart', gaps.length === 2 && gaps.every((g) => g > 7700 && g < 8600), gaps.join(','));
+  check('the Stop button goes away once the last ring has played', (await page.locator('[data-testid="alarm-stop"]').count()) === 0);
   const snap = await page.evaluate(() => window.__snap());
   const rain = snap.filter((x) => /rain/.test(x.src) && !x.paused);
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('pomodorian_ambients')));
@@ -152,7 +159,48 @@ async function sPresent(browser) {
   await sleep(12000);
   const plays = alarmPlays(await getLog(page));
   check('visible + input in the last seconds: one ring only', plays.length === 1, `rings=${plays.length}`);
+  check('a single ring never shows the Stop button', (await page.locator('[data-testid="alarm-stop"]').count()) === 0);
   check('[present] no uncaught page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+// Window on screen, focus in another window, no input: 2 rings.
+async function sGlance(browser) {
+  const { ctx, page, errors } = await newPage(browser, settings());
+  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  await clickStart(page);
+  await page.evaluate(() => (window.__unfocused = true));
+  await waitForRing(page, 1, 15000);
+  await sleep(16000); // a 3rd ring would start at 16 s
+  const plays = alarmPlays(await getLog(page));
+  check('visible window, focus elsewhere: exactly 2 rings', plays.length === 2, `rings=${plays.length}`);
+  check('[glance] no uncaught page errors', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+// The Stop button and Escape cut the ring in progress and cancel the repeats.
+async function sStop(browser, how) {
+  const { ctx, page, errors } = await newPage(browser, { ...settings(), pomodorian_ambients: { rain: { active: true, volume: 0.6 } } });
+  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  await clickStart(page);
+  await page.evaluate(() => (window.__hidden = true));
+  const log = await waitForRing(page, 1, 15000);
+  const first = alarmPlays(log)[0];
+  await sleep(500);
+  await page.evaluate(() => (window.__hidden = false));
+  if (how === 'button') await page.locator('[data-testid="alarm-stop"]').click();
+  else await page.keyboard.press('Escape');
+  await sleep(150);
+  const playing = await page.evaluate(() => window.__snap().filter((x) => /alarm-/.test(x.src) && !x.paused).length);
+  await sleep(10000);
+  const gone = (await page.locator('[data-testid="alarm-stop"]').count()) === 0;
+  const plays = alarmPlays(await getLog(page));
+  const rain = await page.evaluate(() => window.__snap().filter((x) => /rain/.test(x.src) && !x.paused).map((x) => x.vol));
+  check(`${how} silences the ring in progress at once`, !!first && playing === 0, `playing=${playing}`);
+  check(`${how} cancels the repeats`, plays.length === 1, `rings=${plays.length}`);
+  check(`${how}: the Stop button is gone`, gone);
+  check(`${how}: rain is back at 0.6`, rain.length === 1 && Math.abs(rain[0] - 0.6) < 1e-6, JSON.stringify(rain));
+  check(`[stop-${how}] no uncaught page errors`, errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 
@@ -301,7 +349,7 @@ async function sSettings(browser) {
   await page.getByRole('button', { name: 'Settings' }).click();
   const field = page.getByRole('dialog').getByRole('spinbutton').first();
   await field.click();
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.press('Backspace');
   await page.keyboard.type('1');
   await page.keyboard.press('Escape');
@@ -337,6 +385,7 @@ async function sToolPage(browser) {
   const plays = alarmPlays(log);
   check('tool page: alarm rings at the end, at the saved sound and volume', plays.length >= 1 && plays[0].src.endsWith('alarm-classic.mp3') && Math.abs(plays[0].vol - 0.8) < 1e-6, plays[0] && `${plays[0].src.split('/').pop()} vol=${plays[0].vol} t+${plays[0].t - tClick}ms result=${plays[0].result}`);
   check('tool page: unattended alarm repeats', plays.length >= 2, `rings so far=${plays.length}`);
+  check('tool page: the Stop button shows while it repeats', await page.locator('[data-testid="alarm-stop"]').isVisible());
   const btn2 = page.getByRole('button', { name: /^Start$/ });
   const b2 = await btn2.boundingBox();
   await page.mouse.click(b2.x + b2.width / 2, b2.y + b2.height / 2);
@@ -378,7 +427,7 @@ async function sUnmount(browser) {
 (async () => {
   const browser = await chromium.launch();
   const only = process.argv[2];
-  const all = { sHiddenRepeat, sPresent, sReactClick: (b) => sReact(b, 'click'), sReactKey: (b) => sReact(b, 'key'), sNewTimer, sCrossfade, sSettings, sToolPage, sUnmount };
+  const all = { sHiddenRepeat, sPresent, sGlance, sStopButton: (b) => sStop(b, 'button'), sStopEscape: (b) => sStop(b, 'Escape'), sReactClick: (b) => sReact(b, 'click'), sReactKey: (b) => sReact(b, 'key'), sNewTimer, sCrossfade, sSettings, sToolPage, sUnmount };
   const pick = only ? only.split(',').map((k) => all[k]) : Object.values(all);
   await Promise.all(pick.map((f) => f(browser).catch((e) => check(`scenario crashed: ${f.name}`, false, e.message))));
   console.log(results.join('\n'));

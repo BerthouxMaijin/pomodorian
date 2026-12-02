@@ -75,7 +75,9 @@
 - Son d'alarme séparé en fin de timer
 - Alarmes : les 3 fichiers sont normalisés à environ -1 dBTP (bien plus forts que les ambiances, voir `CREDITS.md`). Modifier un fichier d'alarme = incrémenter `VERSION` dans `public/sw.js` (ils sont mis en cache)
 - Pendant la sonnerie, les ambiances sont baissées à 20 % puis remontées (facteur appliqué par-dessus le volume demandé, les volumes stockés ne bougent pas)
-- L'alarme se répète (5 sonneries max, 8s d'écart) tant que personne ne réagit ; une entrée clavier ou souris arrête les répétitions, un nouveau départ coupe le son. Une seule sonnerie si la personne est visiblement là, ou si la page n'a jamais reçu de geste
+- L'alarme se répète (8s d'écart) tant que personne ne réagit : 3 sonneries si l'onglet est caché ou la page laissée seule, 2 si la fenêtre est visible mais qu'une autre fenêtre a le focus (`document.hasFocus()` faux), 1 si la personne est visiblement là ou si la page n'a jamais reçu de geste. 5 sonneries (36s) paraissaient sans fin à qui avait entendu la première (retour du 2026-11-23)
+- Une entrée clavier ou souris sur la page arrête les répétitions (la sonnerie en cours se termine) ; le bouton « Couper l'alarme », la touche Échap et un nouveau départ coupent le son tout de suite
+- Bouton « Couper l'alarme » (`alarmRinging` de `useSound`) : affiché tant qu'une alarme qui se répète sonne, sur la page, dans le mini timer et sur les pages timer. Jamais pour une sonnerie unique
 - Safari / iOS : les éléments audio d'alarme sont créés une fois et amorcés (lecture muette) dans le geste du START via `primeAlarm()`, puis réutilisés. Ne jamais faire `new Audio()` au moment de la fin
 - Réglages : choisir un son ou relâcher le curseur de volume joue un aperçu (`previewAlarm`)
 - Réglage `pauseAmbientsOnBreak` (défaut désactivé) : les ambiances se taisent quand une pause commence (après l'alarme, en fondu) et reviennent quand un pomodoro tourne (`setAmbientsQuiet` dans `useSound`). Le mix stocké ne change jamais
